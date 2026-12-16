@@ -363,7 +363,11 @@
     DATA = K.normalize(d);
     applyTheme(DATA.theme);
     var site = DATA.site;
-    document.getElementById('brandName').textContent = site.name || '';
+    var bn = document.getElementById('brandName');
+    var hdr = document.querySelector('header.nav'), showLogo = DATA.intro && DATA.intro.headerLogo !== false;
+    if (hdr) hdr.classList.toggle('logo-mid', !!showLogo);
+    if (showLogo) { bn.innerHTML = K.logoHTML(DATA.intro, site) + '<span class="sr-only">' + esc(site.name || '') + '</span>'; bn.setAttribute('aria-label', site.name || ''); if (window.Logo3D) Logo3D.hydrate(bn); }
+    else bn.textContent = site.name || '';
     document.getElementById('footText').textContent = site.footer || '';
     if (site.description) document.getElementById('metaDesc').setAttribute('content', site.description);
     if (!PREVIEW) document.title = RT.plain(site.title) || site.name || document.title;
@@ -380,6 +384,7 @@
     document.documentElement.className = document.documentElement.className.replace(/\bph-\w+/g, '').trim() + ' ph-' + ph;
     bindPhotos(); startHero(); setupAnim(); textAnims();
     if (PREVIEW) makeEditable();
+    try { document.dispatchEvent(new CustomEvent('jr-rendered', { detail: DATA })); } catch (x) {}
   }
 
 
@@ -529,7 +534,7 @@
 
   // Im Editor: Klick auf irgendetwas öffnet genau diese Einstellung
   if (PREVIEW) document.addEventListener('click', function (e) {
-    if (e.target.closest('.lb,.jr-ui,.rt-bar,.rt-pop,.sec-toggle')) return;
+    if (e.target.closest('.lb,.jr-ui,.rt-bar,.rt-pop,.sec-toggle,.intro')) return;
     e.preventDefault(); e.stopPropagation();
     var t = e.target;
     if (t.closest('#brandName,.brand')) return parent.postMessage({ type: 'jr-select-site', f: 'name' }, '*');

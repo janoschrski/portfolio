@@ -93,6 +93,10 @@
     var f = $('frame');
     if (frameReady && f.contentWindow) f.contentWindow.postMessage({ type: 'jr-content', content: D, selected: OPEN, selectedEl: OPEN_EL }, '*');
   }
+  window.addEventListener('message', function (e) {
+    var m = e.data || {};
+    if (m.type === 'jr-intro-logo' && D && D.intro) { D.intro.logoX = Math.round(m.x); D.intro.logoY = Math.round(m.y); changed(); if (m.done) { changed({ now: true }); renderPane(); } }
+  });
   function post(m) { var f = $('frame'); if (frameReady && f.contentWindow) f.contentWindow.postMessage(m, '*'); }
   function focusPreview(id) { post({ type: 'jr-focus', id: id }); }
   window.addEventListener('message', function (e) {
@@ -310,7 +314,7 @@
     var v = o[f.k] == null ? f.min : o[f.k];
     var out = el('output', { text: v + (f.unit || '') });
     var r = el('input', { type: 'range', min: f.min, max: f.max, step: f.step || 1, value: v, disabled: !!f.disabled,
-      oninput: function () { o[f.k] = +this.value; out.textContent = this.value + (f.unit || ''); changed(); } });
+      oninput: function () { o[f.k] = +this.value; out.textContent = this.value + (f.unit || ''); changed(); if (f.onInput) f.onInput(); }, onchange: function () { if (f.after) f.after(); } });
     return wrap(f, el('div', { class: 'rng' }, [r, out]));
   };
   F.date = function (o, f, refresh) {
@@ -547,6 +551,7 @@
     var b = e.target.closest('button'); if (!b) return;
     TAB = b.getAttribute('data-tab'); if (TAB !== 'page') { OPEN = null; OPEN_EL = null; pushPreview(); }
     renderTabs(); renderPane();
+    if (TAB === 'intro') setTimeout(function () { post({ type: 'jr-intro', data: D }); }, 150);
   });
   function renderPane() {
     var pane = $('pane'), y = pane.scrollTop; pane.innerHTML = '';
@@ -557,6 +562,7 @@
     if (TAB === 'page') pane.appendChild(OPEN ? sectionForm(sec(OPEN)) : (PICK != null ? picker(PICK) : pageList()));
     if (TAB === 'design') pane.appendChild(designForm());
     if (TAB === 'settings') pane.appendChild(settingsForm());
+    if (TAB === 'intro') pane.appendChild(introForm());
     if (TAB === 'inbox') pane.appendChild(inboxView());
     pane.scrollTop = y;
   }
@@ -744,6 +750,134 @@
   }
 
   // ---------- Einstellungen ----------
+  // ---------- Intro-Timeline (wie ein CapCut-Template) ----------
+  F.timeline = function (I, refresh) {
+    var items = I.items = I.items || [], prog = progBar(), sel = open.tlSel == null ? -1 : open.tlSel;
+    var total = items.reduce(function (n, x) { return n + (+x.dur || 0); }, 0);
+    function set() { changed({ now: true }); refresh(); }
+    function add(src, type) { items.push({ type: type, src: src, dur: type === 'video' ? 6 : 3, fx: 'channel', from: 0 }); open.tlSel = items.length - 1; }
+    // Zeitleiste: Blöcke so breit wie ihre Dauer
+    var bar = el('div', { class: 'tl-bar' }, items.map(function (x, i) {
+      return el('button', { type: 'button', class: 'tl-blk' + (i === sel ? ' on' : '') + (x.fx === 'channel' ? ' ch' : ''), title: (i + 1) + ': ' + x.dur + ' s', style: 'flex:' + Math.max(.15, +x.dur || .1) + ' 1 0;' + (x.type === 'image' ? 'background-image:url(' + JSON.stringify(x.src) + ')' : ''), onclick: function () { open.tlSel = i === sel ? -1 : i; refresh(); } },
+        [x.type === 'video' ? el('span', { class: 'tl-v', text: '▶' }) : null, el('em', { text: (+x.dur).toFixed(1).replace('.', ',') + ' s' })]);
+    }));
+    var rows = items.map(function (x, i) {
+      var mv = function (d) { var j = i + d; if (j < 0 || j >= items.length) return; items.splice(j, 0, items.splice(i, 1)[0]); open.tlSel = j; set(); };
+      return el('div', { class: 'tl-row' + (i === sel ? ' on' : '') }, [
+        el('span', { class: 'tl-n mono', text: String(i + 1) }),
+        x.type === 'video' ? el('video', { class: 'tl-th', src: x.src, muted: true, preload: 'metadata' }) : el('img', { class: 'tl-th', src: x.src, alt: '' }),
+        el('label', { class: 'tl-f' }, ['Dauer', el('span', { class: 'tl-num' }, [el('input', { type: 'number', min: .1, max: 60, step: .1, value: x.dur, onchange: function () { x.dur = Math.max(.1, Math.min(60, +this.value || .1)); set(); } }), 's'])]),
+        el('label', { class: 'tl-f' }, ['Übergang', el('select', { onchange: function () { x.fx = this.value; set(); } }, [['cut', 'Harter Schnitt'], ['channel', 'Sender-Skip']].map(function (o) { return el('option', { value: o[0], text: o[1], selected: x.fx === o[0] }); }))]),
+        x.type === 'video' ? el('button', { type: 'button', class: 'btn small tl-cutbtn', text: open['tlCut' + i] ? 'Ausschnitt schließen' : '✂ Ausschnitt wählen', onclick: function () { open['tlCut' + i] = !open['tlCut' + i]; refresh(); } }) : null,
+        x.type === 'video' && open['tlCut' + i] ? (function () {
+          var v = el('video', { class: 'tl-cut', src: x.src, controls: true, muted: true, preload: 'metadata' });
+          v.addEventListener('loadedmetadata', function () { try { v.currentTime = x.from || 0; } catch (e) {} });
+          var info = el('span', { class: 'help', text: 'Ausschnitt: ' + (+x.from || 0).toFixed(1).replace('.', ',') + ' s bis ' + ((+x.from || 0) + (+x.dur || 0)).toFixed(1).replace('.', ',') + ' s' });
+          return el('div', { class: 'tl-cutbox' }, [v, el('div', { class: 'media-tools' }, [
+            el('button', { type: 'button', class: 'btn small', text: '⇤ Start hier', onclick: function () { var end = (+x.from || 0) + (+x.dur || 0); x.from = Math.round(v.currentTime * 10) / 10; if (end > x.from) x.dur = Math.round((end - x.from) * 10) / 10; set(); } }),
+            el('button', { type: 'button', class: 'btn small', text: 'Ende hier ⇥', onclick: function () { var d = Math.round((v.currentTime - (+x.from || 0)) * 10) / 10; if (d > 0) { x.dur = d; set(); } else toast('Das Ende muss hinter dem Start liegen.', true); } }),
+            el('button', { type: 'button', class: 'btn small', text: '▶ Ausschnitt ansehen', onclick: function () { v.currentTime = +x.from || 0; v.play(); var stopAt = (+x.from || 0) + (+x.dur || 0); var h = function () { if (v.currentTime >= stopAt) { v.pause(); v.removeEventListener('timeupdate', h); } }; v.addEventListener('timeupdate', h); } }),
+            info])]);
+        })() : null,
+        x.type === 'video' ? el('label', { class: 'tl-f' }, ['Ab Sekunde', el('span', { class: 'tl-num' }, [el('input', { type: 'number', min: 0, step: .1, value: x.from || 0, onchange: function () { x.from = Math.max(0, +this.value || 0); set(); } }), 's'])]) : null,
+        el('div', { class: 'tl-act' }, [
+          el('button', { type: 'button', class: 'pbtn', text: '↑', title: 'Nach vorne', onclick: function () { mv(-1); } }),
+          el('button', { type: 'button', class: 'pbtn', text: '↓', title: 'Nach hinten', onclick: function () { mv(1); } }),
+          el('button', { type: 'button', class: 'pbtn', text: '⧉', title: 'Duplizieren', onclick: function () { items.splice(i + 1, 0, JSON.parse(JSON.stringify(x))); open.tlSel = i + 1; set(); } }),
+          el('button', { type: 'button', class: 'pbtn danger', text: '✕', title: 'Entfernen', onclick: function () { items.splice(i, 1); open.tlSel = -1; set(); } })
+        ])
+      ]);
+    });
+    var up = el('input', { type: 'file', accept: 'image/*,video/mp4,video/webm,video/quicktime', multiple: true, hidden: true, onchange: function () {
+      var files = [].slice.call(this.files), i = 0;
+      (function next() {
+        if (i >= files.length) return set();
+        var f = files[i++], type = /^video\//.test(f.type) ? 'video' : 'image';
+        uploadFile(f, prog).then(function (src) { add(src, type); next(); }).catch(function () { next(); });
+      })();
+    } });
+    // Auswahl aus Bildern, die schon auf der Website sind
+    var pool = [], vids = []; D.sections.forEach(function (s) {
+      if (s.video) vids.push({ src: s.video, t: 'Startbereich' });
+      if (s.image) pool.push(s.image);
+      (s.items || []).forEach(function (it) {
+        if (it.video) vids.push({ src: it.video, t: RT.plain(it.title || '') });
+        if (it.image) pool.push(it.image); else if (it.youtube && A.ytId(it.youtube)) pool.push(A.ytThumb(A.ytId(it.youtube)));
+        (it.photos || []).forEach(function (p) { pool.push(p.src); });
+      });
+      (s.elements || []).forEach(function (e) { if (e.video) vids.push({ src: e.video, t: 'Element' }); });
+    });
+    pool = pool.filter(function (x, i) { return x && pool.indexOf(x) === i; });
+    vids = vids.filter(function (x, i) { return x.src && vids.map(function (v) { return v.src; }).indexOf(x.src) === i; });
+    var picker = open.tlPick ? el('div', {}, [
+      vids.length ? el('p', { class: 'help', text: 'Deine hochgeladenen Videos – Ausschnitt danach in der Liste wählen:' }) : null,
+      vids.length ? el('div', { class: 'tl-pick' }, vids.map(function (v) {
+        return el('button', { type: 'button', class: 'vid', title: 'Video hinzufügen: ' + v.t, onclick: function () { add(v.src, 'video'); open['tlCut' + (items.length - 1)] = true; set(); } }, [el('video', { src: v.src, muted: true, preload: 'metadata' }), el('span', { text: '▶ ' + v.t })]);
+      })) : null,
+      el('p', { class: 'help', text: 'Bilder von deiner Website:' }),
+      el('div', { class: 'tl-pick' }, pool.map(function (src) {
+        return el('button', { type: 'button', style: 'background-image:url(' + JSON.stringify(src) + ')', title: 'Hinzufügen', onclick: function () { add(src, 'image'); set(); } });
+      }))
+    ]) : null;
+    var tempo = function (d) { return el('button', { type: 'button', class: 'btn small', text: d[1], onclick: function () { items.forEach(function (x) { if (x.type === 'image') x.dur = d[0]; }); set(); } }); };
+    return el('div', { class: 'field tl' }, [
+      el('label', { text: 'Was im Fernseher läuft' }),
+      el('p', { class: 'help', text: items.length ? items.length + ' Einträge · ' + total.toFixed(1).replace('.', ',') + ' s, danach beginnt es von vorne.' : 'Noch leer: Der Fernseher zeigt automatisch schnelle Schnitte aus deinen Filmen und Fotos. Füge Bilder oder Clips hinzu, um Reihenfolge und Dauer selbst zu bestimmen.' }),
+      items.length ? bar : null,
+      el('div', { class: 'tl-rows' }, rows),
+      el('div', { class: 'media-tools' }, [
+        el('label', { class: 'btn small upl' }, ['+ Bilder / Clips hochladen', up]),
+        el('button', { type: 'button', class: 'btn small' + (open.tlPick ? ' on' : ''), text: open.tlPick ? 'Auswahl schließen' : '+ Aus deiner Website wählen', onclick: function () { open.tlPick = !open.tlPick; refresh(); } })
+      ]), prog, picker,
+      items.length ? el('div', { class: 'media-tools' }, [el('span', { class: 'help', text: 'Tempo für alle Bilder:' }), tempo([1, 'Schnell']), tempo([3, 'Mittel']), tempo([5, 'Ruhig']),
+        el('button', { type: 'button', class: 'btn small', text: 'Alle mit Sender-Skip', onclick: function () { items.forEach(function (x) { x.fx = 'channel'; }); set(); } }),
+        el('button', { type: 'button', class: 'btn small', text: 'Alle harter Schnitt', onclick: function () { items.forEach(function (x) { x.fx = 'cut'; }); set(); } }),
+        el('button', { type: 'button', class: 'btn small danger', text: 'Timeline leeren', onclick: function () { I.items = []; set(); toast('Timeline geleert. ⌘Z macht es rückgängig.'); } })]) : null
+    ]);
+  };
+  // ---------- Intro (eigener Reiter) ----------
+  function introForm() {
+    var box = el('div', { class: 'form' });
+    function refresh() { renderPane(); }
+    // Intro: Fernseher mit Logo
+    var I = D.intro = Object.assign({}, K.INTRO_DEFAULT, D.intro || {});
+    var fd = K.font('display', D.theme.fontDisplay);
+    var lgPrev = el('div', { class: 'lg-prev', style: '--accent:' + D.theme.accent + ';--fg:#f2efe9;--display:"' + fd.name + '",' + fd.fb });
+    // Änderungen sofort im laufenden Intro der Vorschau zeigen
+    function tune(rebuild) { $('work').classList.add('show-preview'); post({ type: 'jr-intro-tune', intro: JSON.parse(JSON.stringify(I)), site: D.site, rebuild: !!rebuild, data: D }); }
+    function liveLogo() { var h = lgPrev.querySelector('[data-l3d]'); if (h) { h.dataset.speed = I.logoSpeed; h.dataset.motion = I.logoMotion; } }
+    function drawLogo() { lgPrev.innerHTML = K.logoHTML(I, D.site); if (window.Logo3D) Logo3D.hydrate(lgPrev); }
+    drawLogo();
+    var introKids = [
+      F.toggle(I, { k: 'enabled', l: 'Intro vor der Website zeigen', defTrue: true, refresh: true }, refresh),
+      el('p', { class: 'help', text: 'Besucher sehen zuerst einen alten Fernseher mit deinem Logo und kurzen Ausschnitten. Mit Klick, Enter oder Scrollen zoomen sie in den Bildschirm hinein und landen auf der Website.' })
+    ];
+    if (I.enabled !== false) introKids = introKids.concat([
+      F.choice(I, { k: 'screen', l: 'Im Bildschirm', o: [['montage', 'Bilder & Clips mit Logo'], ['logo', 'Nur das Logo, schwebend']], refresh: true, after: function () { tune(true); } }, refresh),
+      I.screen === 'logo' ? null : F.timeline(I, refresh),
+      I.screen === 'logo' ? null : F.toggle(I, { k: 'logoFloat', l: 'Logo auch über den Bildern schweben lassen', after: function () { tune(); } }),
+      el('hr', { class: 'sep' }),
+      F.choice(I, { k: 'logo', l: 'Logo', o: K.LOGOS, after: function () { drawLogo(); refresh(); tune(true); } }),
+      el('p', { class: 'help', text: 'Tipp: In der Vorschau kannst du das Logo im Fernseher auch direkt mit der Maus verschieben.' }),
+      F.choice(I, { k: 'logoMotion', l: 'Bewegung', o: [['spin', 'Drehen'], ['swing', 'Hin und her'], ['still', 'Stehen']], after: function () { drawLogo(); tune(); } }),
+      F.range(I, { k: 'logoSpeed', l: 'Tempo: Sekunden pro Umdrehung', min: 1, max: 20, step: .5, unit: ' s', onInput: function () { liveLogo(); tune(); } }),
+      F.range(I, { k: 'logoDepth', l: '3D-Tiefe', min: .2, max: 3, step: .1, unit: '×', after: function () { drawLogo(); tune(true); } }),
+      F.range(I, { k: 'logoSize', l: 'Größe im Fernseher', min: 30, max: 220, step: 5, unit: ' %', onInput: tune }),
+      F.range(I, { k: 'logoX', l: 'Position links / rechts', min: -45, max: 45, step: 1, unit: ' %', onInput: tune }),
+      F.range(I, { k: 'logoY', l: 'Position oben / unten', min: -45, max: 45, step: 1, unit: ' %', onInput: tune }),
+      el('button', { class: 'btn small', type: 'button', text: 'Logo wieder mittig', onclick: function () { I.logoX = 0; I.logoY = 0; I.logoSize = 100; changed({ now: true }); refresh(); tune(); } }),
+
+      lgPrev,
+      I.logo === 'img' ? F.image(I, { k: 'logoImg', l: 'Eigenes Logo (PNG mit transparentem Hintergrund oder SVG)' }, refresh) : null,
+      
+      F.toggle(I, { k: 'once', l: 'Nur einmal pro Besuch zeigen', defTrue: true }),
+      F.toggle(I, { k: 'headerLogo', l: 'Drehendes Logo mittig in der Leiste der Website (statt deines Namens)', defTrue: true }),
+      el('button', { class: 'btn small', type: 'button', text: '▶ Intro in der Vorschau abspielen', onclick: function () { $('work').classList.add('show-preview'); post({ type: 'jr-intro', data: D }); } })
+    ]);
+    box.appendChild(el('div', { class: 'helpcard' }, [el('b', { text: 'Dein Intro' }), el('span', { text: ' Das sehen Besucher zuerst: der Fernseher mit deinem Logo. Rechts läuft es live mit, jede Änderung siehst du sofort.' })]));
+    box.appendChild(group('s-intro', 'Fernseher & Logo', [el('div', { class: 'form' }, introKids.filter(Boolean))], true));
+    return box;
+  }
   function settingsForm() {
     var s = D.site, box = el('div', { class: 'form' });
     function refresh() { renderPane(); }
