@@ -10,6 +10,8 @@ import * as unlock from './functions/api/unlock.js';
 import * as contact from './functions/api/contact.js';
 import * as inquiries from './functions/api/inquiries.js';
 import * as publish from './functions/api/publish.js';
+import * as scores from './functions/api/scores.js';
+import { doorOk } from './lib/auth.js';
 import * as media from './functions/media/[[path]].js';
 import { renderPage, robots, sitemap } from './lib/seo.js';
 
@@ -23,7 +25,8 @@ const ROUTES = {
   '/api/unlock': unlock,
   '/api/contact': contact,
   '/api/inquiries': inquiries,
-  '/api/publish': publish
+  '/api/publish': publish,
+  '/api/scores': scores
 };
 
 function handlerFor(mod, method) {
@@ -48,6 +51,8 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return renderPage(request, env);
+    // Editor nur über die geheime Tür im Spiel erreichbar (sonst geht's zum Kamera Runner)
+    if (/^\/edit(\.html)?\/?$/.test(url.pathname) && env.ADMIN_PASSWORD && !(await doorOk(request, env))) return Response.redirect(new URL('/spiel.html', url).toString(), 302);
     if (url.pathname === '/robots.txt') return robots(request);
     if (url.pathname === '/sitemap.xml') return sitemap(request);
     const yt = url.pathname.match(/^\/yt-thumb\/([\w-]{11})(?:\.jpg)?$/);

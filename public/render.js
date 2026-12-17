@@ -937,6 +937,8 @@
   document.getElementById('recDot').addEventListener('click', function () {
     if (PREVIEW) return;
     if (A.token()) { location.href = 'edit.html'; return; }
+    // Kein direkter Weg zur Passwort-Eingabe: der rote Punkt startet den Kamera Runner
+    location.href = 'spiel.html'; return;
     err.textContent = ''; pw.value = '';
     document.getElementById('loginHint').textContent = MODE === 'demo' ? 'Vorschau-Modus: Passwort ist „demo“. Änderungen bleiben nur in diesem Browser.' : 'Passwort eingeben, um die Website zu bearbeiten.';
     openBox(login, pw);
