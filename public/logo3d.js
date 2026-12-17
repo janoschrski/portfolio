@@ -23,10 +23,10 @@
   // Farben aus dem Design (sRGB) in den linearen Farbraum von three.js umrechnen, sonst wirken sie ausgewaschen
   function M(hex, rough, metal, env) { return new THREE.MeshStandardMaterial({ color: new THREE.Color(hex).convertSRGBToLinear(), roughness: rough, metalness: metal, envMapIntensity: env == null ? 1 : env, side: THREE.DoubleSide }); }
   var STYLES = {
-    ski: function () { return [M(0xeeebe5, .3, .1), M(0x4a5157, .42, .35, .6)]; },
-    skiblock: function () { return [M(0xf4f1ec, .32, .05), M(0xd6363d, .4, .1, .6)]; },
+    ski: function () { return [M(0xeeebe5, .3, .1, .55), M(0x4a5157, .42, .35, .45)]; },
+    skiblock: function (acc) { return [M(0xf4f1ec, .32, .05, .55), M(acc, .45, 0, .25)]; },
     skichrome: function () { var m = M(0xeef2f4, .12, 1); return [m, m]; },
-    skired: function () { return [M(0xd6363d, .34, .1, .45), M(0x7a1419, .5, .15, .35)]; }
+    skired: function (acc) { var dark = new THREE.Color(acc).multiplyScalar(.42); return [M(acc, .4, 0, .3), M(dark.getHex(), .5, 0, .2)]; }
   };
   function mount(host) {
     if (host._l3d) return host._l3d;
@@ -35,13 +35,13 @@
       if (!host.isConnected) return;
       var canvas = document.createElement('canvas'); canvas.className = 'l3d';
       var r; try { r = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true, powerPreference: 'low-power' }); } catch (e) { return; }
-      r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); r.outputEncoding = THREE.sRGBEncoding; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = .9;
+      r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); r.outputEncoding = THREE.sRGBEncoding; r.toneMapping = THREE.NoToneMapping; // ohne Tone-Mapping bleibt das Rot exakt das Website-Rot (ACES zieht es Richtung Orange)
       var scene = new THREE.Scene(), pm = new THREE.PMREMGenerator(r);
       scene.environment = pm.fromScene(new THREE.RoomEnvironment(), .04).texture;
-      var key = new THREE.DirectionalLight(0xffffff, 1.3); key.position.set(-1.5, 1.4, 1.6); scene.add(key);
-      var rim = new THREE.DirectionalLight(0xbcd8ff, 1.4); rim.position.set(2, .5, -2); scene.add(rim);
-      scene.add(new THREE.AmbientLight(0xffffff, .25));
-      var depth = Math.max(.6, +host.dataset.depth || 1) * 1.6, mesh = new THREE.Mesh(geometry(depth), STYLES[host.dataset.l3d] ? STYLES[host.dataset.l3d]() : STYLES.ski());
+      var key = new THREE.DirectionalLight(0xffffff, .9); key.position.set(-1.5, 1.4, 1.6); scene.add(key);
+      var rim = new THREE.DirectionalLight(0xbcd8ff, .9); rim.position.set(2, .5, -2); scene.add(rim);
+      scene.add(new THREE.AmbientLight(0xffffff, .15));
+      var depth = Math.max(.6, +host.dataset.depth || 1) * 1.6, acc = (getComputedStyle(host).getPropertyValue('--accent') || '#d6363d').trim() || '#d6363d', mesh = new THREE.Mesh(geometry(depth), (STYLES[host.dataset.l3d] || STYLES.ski)(acc));
       var pivot = new THREE.Group(); pivot.add(mesh); scene.add(pivot);
       var cam = new THREE.PerspectiveCamera(28, 1, 10, 20000);
       var size = new THREE.Vector3(); new THREE.Box3().setFromObject(mesh).getSize(size);

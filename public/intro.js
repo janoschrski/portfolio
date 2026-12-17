@@ -46,21 +46,9 @@
     if (I.video) out.push({ type: 'video', src: I.video, dur: 9999, fx: 'cut' });
     (I.images || []).forEach(function (p) { if (p && p.src) out.push({ type: 'image', src: p.src }); });
     if (out.length) return out;
-    // 3. Automatisch aus Filmen und Fotos
-    (d.sections || []).forEach(function (s) {
-      if (s.visible === false || s.locked) return;
-      if (s.type === 'hero' && s.image) out.push({ type: 'image', src: s.image });
-      if (s.type === 'films') (s.items || []).forEach(function (f) {
-        if (!f || f.locked || f.nda || f.visible === false) return;
-        var id = f.youtube && A.ytId(f.youtube), src = f.image || (id ? A.ytThumb(id) : '');
-        if (src) out.push({ type: 'image', src: src });
-      });
-      if (s.type === 'photos') (s.items || []).forEach(function (x) {
-        if (!x || x.locked) return;
-        (x.photos || []).slice(0, 3).forEach(function (p) { out.push({ type: 'image', src: p.src }); });
-      });
-    });
-    var seen = {}; out = out.filter(function (x) { if (seen[x.src]) return false; seen[x.src] = 1; return true; });
+    // 3. Automatisch aus Filmen und Fotos (ohne die im Editor ausgeblendeten)
+    var ex = I.exclude || [];
+    out = K.introAuto(d, A.ytThumb, A.ytId).filter(function (x) { return ex.indexOf(x.src) < 0; }).map(function (x) { return { type: 'image', src: x.src }; });
     return out.slice(0, 16);
   }
   function autoLen() { return 3 + Math.random() * 1.5; }
@@ -149,7 +137,7 @@
     var mark = K.logoHTML(cfg, d.site || {});
     logo.innerHTML = '<div class="lg-pos"><div class="lg-fl">' + mark + '</div></div>';
     var onlyLogo = cfg.screen === 'logo'; logo.classList.toggle('float', onlyLogo || !!cfg.logoFloat); box.classList.toggle('only-logo', onlyLogo);
-    if (onlyLogo) { list = []; setGlow(60, 95, 140); } var top = $('cinMark'); if (top) { top.innerHTML = mark; [].forEach.call(top.querySelectorAll('[data-l3d]'), function (h) { h.dataset.motion = 'still'; }); } // oben steht das Logo still, im Bildschirm dreht es sich
+    if (onlyLogo) { list = []; setGlow(60, 95, 140); } var top = $('cinMark'); if (top) { top.innerHTML = cfg.topShow === false ? '' : K.logoHTML(K.logoFor(cfg, 'top'), d.site || {}); }
     logo.style.setProperty('--lx', +cfg.logoX || 0); logo.style.setProperty('--ly', +cfg.logoY || 0); logo.style.setProperty('--ls', +cfg.logoSize || 100);
     if (window.Logo3D) Logo3D.hydrate(box);
     logo.classList.remove('show');

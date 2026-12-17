@@ -822,8 +822,21 @@
     var tempo = function (d) { return el('button', { type: 'button', class: 'btn small', text: d[1], onclick: function () { items.forEach(function (x) { if (x.type === 'image') x.dur = d[0]; }); set(); } }); };
     return el('div', { class: 'field tl' }, [
       el('label', { text: 'Was im Fernseher läuft' }),
-      el('p', { class: 'help', text: items.length ? items.length + ' Einträge · ' + total.toFixed(1).replace('.', ',') + ' s, danach beginnt es von vorne.' : 'Noch leer: Der Fernseher zeigt automatisch schnelle Schnitte aus deinen Filmen und Fotos. Füge Bilder oder Clips hinzu, um Reihenfolge und Dauer selbst zu bestimmen.' }),
+      el('p', { class: 'help', text: items.length ? items.length + ' Einträge · ' + total.toFixed(1).replace('.', ',') + ' s, danach beginnt es von vorne.' : 'Noch leer: Der Fernseher zeigt automatisch deine Filme und Fotos, alle paar Sekunden mit Sender-Skip. Füge Bilder oder Clips hinzu, um Reihenfolge und Dauer selbst zu bestimmen.' }),
       items.length ? bar : null,
+      items.length ? null : (function () {
+        var ex = I.exclude = I.exclude || [], auto = K.introAuto(D, A.ytThumb, A.ytId);
+        if (!auto.length) return null;
+        return el('div', { class: 'tl-auto' }, [
+          el('span', { class: 'help', text: 'Automatische Auswahl (' + auto.filter(function (x) { return ex.indexOf(x.src) < 0; }).length + ' von ' + auto.length + ' sichtbar). Klick auf ein Bild blendet es im Intro aus oder wieder ein:' }),
+          el('div', { class: 'tl-pick' }, auto.map(function (x) {
+            var off = ex.indexOf(x.src) >= 0;
+            return el('button', { type: 'button', class: off ? 'off' : '', title: (off ? 'Ausgeblendet: ' : 'Sichtbar: ') + RT.plain(x.t), style: 'background-image:url(' + JSON.stringify(x.src) + ')', onclick: function () {
+              var i = ex.indexOf(x.src); if (i >= 0) ex.splice(i, 1); else ex.push(x.src); changed({ now: true }); refresh(); post({ type: 'jr-intro', data: D });
+            } }, [off ? el('span', { class: 'tl-off', text: 'ausgeblendet' }) : null]);
+          }))
+        ]);
+      })(),
       el('div', { class: 'tl-rows' }, rows),
       el('div', { class: 'media-tools' }, [
         el('label', { class: 'btn small upl' }, ['+ Bilder / Clips hochladen', up]),
@@ -839,43 +852,64 @@
   function introForm() {
     var box = el('div', { class: 'form' });
     function refresh() { renderPane(); }
-    // Intro: Fernseher mit Logo
     var I = D.intro = Object.assign({}, K.INTRO_DEFAULT, D.intro || {});
-    var fd = K.font('display', D.theme.fontDisplay);
-    var lgPrev = el('div', { class: 'lg-prev', style: '--accent:' + D.theme.accent + ';--fg:#f2efe9;--display:"' + fd.name + '",' + fd.fb });
+    var fd = K.font('display', D.theme.fontDisplay), pst = '--accent:' + D.theme.accent + ';--fg:#f2efe9;--display:"' + fd.name + '",' + fd.fb;
     // Änderungen sofort im laufenden Intro der Vorschau zeigen
     function tune(rebuild) { $('work').classList.add('show-preview'); post({ type: 'jr-intro-tune', intro: JSON.parse(JSON.stringify(I)), site: D.site, rebuild: !!rebuild, data: D }); }
-    function liveLogo() { var h = lgPrev.querySelector('[data-l3d]'); if (h) { h.dataset.speed = I.logoSpeed; h.dataset.motion = I.logoMotion; } }
-    function drawLogo() { lgPrev.innerHTML = K.logoHTML(I, D.site); if (window.Logo3D) Logo3D.hydrate(lgPrev); }
-    drawLogo();
-    var introKids = [
-      F.toggle(I, { k: 'enabled', l: 'Intro vor der Website zeigen', defTrue: true, refresh: true }, refresh),
-      el('p', { class: 'help', text: 'Besucher sehen zuerst einen alten Fernseher mit deinem Logo und kurzen Ausschnitten. Mit Klick, Enter oder Scrollen zoomen sie in den Bildschirm hinein und landen auf der Website.' })
+    function restart() { changed({ now: true }); tune(true); }
+    // kleine Logo-Vorschau je Ort
+    function prev(place) {
+      var p = el('div', { class: 'lg-prev', style: pst });
+      p.innerHTML = K.logoHTML(K.logoFor(I, place), D.site); if (window.Logo3D) setTimeout(function () { Logo3D.hydrate(p); }, 0);
+      return p;
+    }
+    var same = [['same', 'Wie im Fernseher']].concat(K.LOGOS.filter(function (x) { return x[0] !== 'img'; }));
+    var motions = [['spin', 'Drehen'], ['swing', 'Hin und her'], ['still', 'Stehen']];
+
+    box.appendChild(el('div', { class: 'helpcard' }, [el('b', { text: 'Dein Intro' }), el('span', { text: ' Das sehen Besucher zuerst: der Fernseher mit deinem Logo. Rechts läuft es live mit, jede Änderung siehst du sofort.' })]));
+    // 1. Fernseher
+    var tvKids = [
+      F.toggle(I, { k: 'enabled', l: 'Intro vor der Website zeigen', defTrue: true, refresh: true }, refresh)
     ];
-    if (I.enabled !== false) introKids = introKids.concat([
+    if (I.enabled !== false) tvKids = tvKids.concat([
       F.choice(I, { k: 'screen', l: 'Im Bildschirm', o: [['montage', 'Bilder & Clips mit Logo'], ['logo', 'Nur das Logo, schwebend']], refresh: true, after: function () { tune(true); } }, refresh),
       I.screen === 'logo' ? null : F.timeline(I, refresh),
-      I.screen === 'logo' ? null : F.toggle(I, { k: 'logoFloat', l: 'Logo auch über den Bildern schweben lassen', after: function () { tune(); } }),
-      el('hr', { class: 'sep' }),
-      F.choice(I, { k: 'logo', l: 'Logo', o: K.LOGOS, after: function () { drawLogo(); refresh(); tune(true); } }),
-      el('p', { class: 'help', text: 'Tipp: In der Vorschau kannst du das Logo im Fernseher auch direkt mit der Maus verschieben.' }),
-      F.choice(I, { k: 'logoMotion', l: 'Bewegung', o: [['spin', 'Drehen'], ['swing', 'Hin und her'], ['still', 'Stehen']], after: function () { drawLogo(); tune(); } }),
-      F.range(I, { k: 'logoSpeed', l: 'Tempo: Sekunden pro Umdrehung', min: 1, max: 20, step: .5, unit: ' s', onInput: function () { liveLogo(); tune(); } }),
-      F.range(I, { k: 'logoDepth', l: '3D-Tiefe', min: .2, max: 3, step: .1, unit: '×', after: function () { drawLogo(); tune(true); } }),
-      F.range(I, { k: 'logoSize', l: 'Größe im Fernseher', min: 30, max: 220, step: 5, unit: ' %', onInput: tune }),
+      I.screen === 'logo' ? null : F.toggle(I, { k: 'logoFloat', l: 'Logo über den Bildern schweben lassen', after: function () { tune(); } }),
+      F.toggle(I, { k: 'once', l: 'Nur einmal pro Besuch zeigen', defTrue: true }),
+      el('button', { class: 'btn small', type: 'button', text: '▶ Intro neu abspielen', onclick: function () { $('work').classList.add('show-preview'); post({ type: 'jr-intro', data: D }); } })
+    ]);
+    box.appendChild(group('i-tv', 'Fernseher', [el('div', { class: 'form' }, tvKids.filter(Boolean))], true));
+    if (I.enabled === false) return box;
+    // 2. Logo im Fernseher
+    box.appendChild(group('i-logo', 'Logo im Fernseher', [el('div', { class: 'form' }, [
+      prev('tv'),
+      F.choice(I, { k: 'logo', l: 'Logo', o: K.LOGOS, after: function () { refresh(); restart(); } }),
+      I.logo === 'img' ? F.image(I, { k: 'logoImg', l: 'Eigenes Logo (PNG mit transparentem Hintergrund oder SVG)' }, refresh) : null,
+      F.choice(I, { k: 'logoMotion', l: 'Bewegung', o: motions, after: function () { refresh(); tune(); } }),
+      F.range(I, { k: 'logoSpeed', l: 'Tempo: Sekunden pro Umdrehung', min: 1, max: 20, step: .5, unit: ' s', onInput: function () { tune(); } }),
+      F.range(I, { k: 'logoDepth', l: '3D-Tiefe', min: .2, max: 3, step: .1, unit: '×', after: function () { refresh(); restart(); } }),
+      F.range(I, { k: 'logoSize', l: 'Größe', min: 30, max: 220, step: 5, unit: ' %', onInput: tune }),
       F.range(I, { k: 'logoX', l: 'Position links / rechts', min: -45, max: 45, step: 1, unit: ' %', onInput: tune }),
       F.range(I, { k: 'logoY', l: 'Position oben / unten', min: -45, max: 45, step: 1, unit: ' %', onInput: tune }),
-      el('button', { class: 'btn small', type: 'button', text: 'Logo wieder mittig', onclick: function () { I.logoX = 0; I.logoY = 0; I.logoSize = 100; changed({ now: true }); refresh(); tune(); } }),
-
-      lgPrev,
-      I.logo === 'img' ? F.image(I, { k: 'logoImg', l: 'Eigenes Logo (PNG mit transparentem Hintergrund oder SVG)' }, refresh) : null,
-      
-      F.toggle(I, { k: 'once', l: 'Nur einmal pro Besuch zeigen', defTrue: true }),
-      F.toggle(I, { k: 'headerLogo', l: 'Drehendes Logo mittig in der Leiste der Website (statt deines Namens)', defTrue: true }),
-      el('button', { class: 'btn small', type: 'button', text: '▶ Intro in der Vorschau abspielen', onclick: function () { $('work').classList.add('show-preview'); post({ type: 'jr-intro', data: D }); } })
-    ]);
-    box.appendChild(el('div', { class: 'helpcard' }, [el('b', { text: 'Dein Intro' }), el('span', { text: ' Das sehen Besucher zuerst: der Fernseher mit deinem Logo. Rechts läuft es live mit, jede Änderung siehst du sofort.' })]));
-    box.appendChild(group('s-intro', 'Fernseher & Logo', [el('div', { class: 'form' }, introKids.filter(Boolean))], true));
+      el('div', { class: 'media-tools' }, [el('button', { class: 'btn small', type: 'button', text: 'Logo wieder mittig', onclick: function () { I.logoX = 0; I.logoY = 0; I.logoSize = 100; changed({ now: true }); refresh(); tune(); } }), el('span', { class: 'help', text: 'Oder in der Vorschau direkt mit der Maus verschieben.' })])
+    ].filter(Boolean))], true));
+    // 3. Logo oben im Intro
+    box.appendChild(group('i-top', 'Logo oben über dem Fernseher', [el('div', { class: 'form' }, [
+      F.toggle(I, { k: 'topShow', l: 'Logo oben zeigen', defTrue: true, refresh: true, after: restart }, refresh),
+      I.topShow === false ? null : prev('top'),
+      I.topShow === false ? null : F.choice(I, { k: 'topLogo', l: 'Logo', o: same, after: function () { refresh(); restart(); } }),
+      I.topShow === false ? null : F.choice(I, { k: 'topMotion', l: 'Bewegung', o: motions, after: function () { refresh(); restart(); } }),
+      I.topShow === false || I.topMotion === 'still' ? null : F.range(I, { k: 'topSpeed', l: 'Tempo: Sekunden pro Umdrehung', min: 1, max: 20, step: .5, unit: ' s', after: restart })
+    ].filter(Boolean))], false));
+    // 4. Logo in der Leiste der Website
+    box.appendChild(group('i-hdr', 'Logo in der Leiste der Website', [el('div', { class: 'form' }, [
+      F.toggle(I, { k: 'headerLogo', l: 'Logo mittig in der Leiste (statt deines Namens)', defTrue: true, refresh: true, after: pushPreview }, refresh),
+      I.headerLogo === false ? null : prev('hdr'),
+      I.headerLogo === false ? null : F.choice(I, { k: 'hdrLogo', l: 'Logo', o: same, after: function () { refresh(); pushPreview(); } }),
+      I.headerLogo === false ? null : F.choice(I, { k: 'hdrMotion', l: 'Bewegung', o: motions, after: function () { refresh(); pushPreview(); } }),
+      I.headerLogo === false || I.hdrMotion === 'still' ? null : F.range(I, { k: 'hdrSpeed', l: 'Tempo: Sekunden pro Umdrehung', min: 1, max: 20, step: .5, unit: ' s', after: pushPreview }),
+      el('p', { class: 'help', text: 'Die Leiste siehst du in der Vorschau, sobald du das Intro mit einem Klick verlässt.' })
+    ].filter(Boolean))], false));
     return box;
   }
   function settingsForm() {

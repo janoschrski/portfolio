@@ -454,7 +454,32 @@
     if (v === 'stretch') return '<span class="lg lg-stretch" aria-label="JRSKI"><span class="lg-t" data-t="JRSKI">JRSKI</span><i class="lg-dot"></i></span>';
     return '<span class="lg lg-jrski" aria-label="jrski">jrsk' + I + '</span>';
   };
-  K.INTRO_DEFAULT = { enabled: true, screen: 'montage', logoFloat: false, logo: 'ski', tvColor: 'cream', caption: true, logoImg: '', video: '', images: [], button: 'Eintreten', once: true, headerLogo: true, items: [], logoX: 0, logoY: 0, logoSize: 100, logoSpeed: 5, logoMotion: 'spin', logoDepth: 1 };
+  // Logo-Einstellungen je Ort: Fernseher (Standard), oben im Intro, Leiste der Website
+  K.logoFor = function (I, place) {
+    var o = Object.assign({}, I || {});
+    if (place === 'top') { if (I.topLogo && I.topLogo !== 'same') o.logo = I.topLogo; o.logoMotion = I.topMotion || 'still'; o.logoSpeed = I.topSpeed || I.logoSpeed; }
+    if (place === 'hdr') { if (I.hdrLogo && I.hdrLogo !== 'same') o.logo = I.hdrLogo; o.logoMotion = I.hdrMotion || 'spin'; o.logoSpeed = I.hdrSpeed || I.logoSpeed; }
+    return o;
+  };
+  // Bilder, die das Intro ohne eigene Timeline automatisch zeigt (aus Filmen und Fotos)
+  K.introAuto = function (d, ytThumb, ytId) {
+    var out = [];
+    (d.sections || []).forEach(function (s) {
+      if (s.visible === false || s.locked) return;
+      if (s.type === 'hero' && s.image) out.push({ src: s.image, t: 'Startbereich' });
+      if (s.type === 'films') (s.items || []).forEach(function (f) {
+        if (!f || f.locked || f.nda || f.visible === false) return;
+        var id = f.youtube && ytId && ytId(f.youtube), src = f.image || (id ? ytThumb(id) : '');
+        if (src) out.push({ src: src, t: f.title || 'Film' });
+      });
+      if (s.type === 'photos') (s.items || []).forEach(function (x) {
+        if (!x || x.locked) return;
+        (x.photos || []).slice(0, 3).forEach(function (p) { out.push({ src: p.src, t: x.title || 'Foto' }); });
+      });
+    });
+    var seen = {}; return out.filter(function (x) { if (seen[x.src]) return false; seen[x.src] = 1; return true; }).slice(0, 24);
+  };
+  K.INTRO_DEFAULT = { enabled: true, screen: 'montage', logoFloat: false, logo: 'ski', tvColor: 'cream', caption: true, logoImg: '', video: '', images: [], button: 'Eintreten', once: true, headerLogo: true, items: [], exclude: [], topShow: true, topLogo: 'same', topMotion: 'still', hdrLogo: 'same', hdrMotion: 'spin', logoX: 0, logoY: 0, logoSize: 100, logoSpeed: 5, logoMotion: 'spin', logoDepth: 1 };
 
   K.anchor = function (s) { return K.slug(s.navLabel) || s.id; };
   K.newSection = function (type) {

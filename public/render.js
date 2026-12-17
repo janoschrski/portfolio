@@ -366,7 +366,7 @@
     var bn = document.getElementById('brandName');
     var hdr = document.querySelector('header.nav'), showLogo = DATA.intro && DATA.intro.headerLogo !== false;
     if (hdr) hdr.classList.toggle('logo-mid', !!showLogo);
-    if (showLogo) { bn.innerHTML = K.logoHTML(DATA.intro, site) + '<span class="sr-only">' + esc(site.name || '') + '</span>'; bn.setAttribute('aria-label', site.name || ''); if (window.Logo3D) Logo3D.hydrate(bn); }
+    if (showLogo) { bn.innerHTML = K.logoHTML(K.logoFor(DATA.intro, 'hdr'), site) + '<span class="sr-only">' + esc(site.name || '') + '</span>'; bn.setAttribute('aria-label', site.name || ''); if (window.Logo3D) Logo3D.hydrate(bn); }
     else bn.textContent = site.name || '';
     document.getElementById('footText').textContent = site.footer || '';
     if (site.description) document.getElementById('metaDesc').setAttribute('content', site.description);
