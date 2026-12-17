@@ -999,6 +999,34 @@
     });
     if (!(PUB.versions || []).length) vbox.appendChild(el('p', { class: 'mono', text: 'Noch keine früheren Versionen.' }));
     box.appendChild(group('s-vers', 'Frühere Versionen', [vbox], false));
+    // Bestenliste vom Kamera Runner: Einträge einzeln löschen oder alles leeren
+    var sbox = el('div', { class: 'form' });
+    function tcF(f) { f = Math.floor(f); var p = function (n) { return (n < 10 ? '0' : '') + n; }, s = Math.floor(f / 25), m = Math.floor(s / 60); return p(Math.floor(m / 60)) + ':' + p(m % 60) + ':' + p(s % 60) + ':' + p(f % 25); }
+    function scoreReq(method, body) {
+      return fetch('/api/scores' + (method === 'GET' ? '?all=1' : ''), { method: method, cache: 'no-store', headers: { Authorization: 'Bearer ' + A.token(), 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Fehler.'); return j; }); });
+    }
+    function drawScores(list) {
+      sbox.innerHTML = '';
+      if (!list.length) { sbox.appendChild(el('p', { class: 'help', text: 'Noch keine Einträge.' })); return; }
+      sbox.appendChild(el('p', { class: 'help', text: 'Oben stehen die 5, die im Spiel angezeigt werden. Mit „Löschen“ verschwindet ein Name sofort.' }));
+      list.forEach(function (x, i) {
+        sbox.appendChild(el('div', { class: 'vers' }, [
+          el('span', { text: (i + 1) + '. ' + x.name + '  ·  ' + tcF(x.score) + (i === 4 ? '' : '') }),
+          el('button', { class: 'btn small', type: 'button', text: 'Löschen', onclick: function () {
+            if (!confirm('„' + x.name + '“ aus der Bestenliste löschen?')) return;
+            scoreReq('DELETE', { name: x.name, score: x.score, at: x.at }).then(function (j) { drawScores(j.all); toast('Eintrag gelöscht.'); }).catch(function (er) { toast(er.message); });
+          } })
+        ]));
+      });
+      sbox.appendChild(el('button', { class: 'btn small', type: 'button', text: 'Ganze Bestenliste leeren', onclick: function () {
+        if (!confirm('Wirklich alle Einträge löschen?')) return;
+        scoreReq('DELETE', { all: true }).then(function (j) { drawScores(j.all); toast('Bestenliste geleert.'); }).catch(function (er) { toast(er.message); });
+      } }));
+    }
+    if (MODE === 'live') { sbox.appendChild(el('p', { class: 'help', text: 'Wird geladen …' })); scoreReq('GET').then(function (j) { drawScores(j.all || []); }).catch(function (er) { sbox.innerHTML = ''; sbox.appendChild(el('p', { class: 'help', text: er.message })); }); }
+    else sbox.appendChild(el('p', { class: 'help', text: 'Nur auf der veröffentlichten Website verfügbar.' }));
+    box.appendChild(group('s-game', 'Spiel-Bestenliste', [sbox], false));
     box.appendChild(el('button', { class: 'btn', type: 'button', text: 'Abmelden', onclick: function () { (dirty ? save(true) : Promise.resolve()).then(function () { A.logout(); location.href = 'index.html'; }); } }));
     return box;
   }
